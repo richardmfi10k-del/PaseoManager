@@ -149,7 +149,7 @@ export default function App() {
         setPayments(live.payments);
         savePayments(live.payments);
       }
-      if (Array.isArray(live.expenses) && live.expenses.length > 0) {
+      if (Array.isArray(live.expenses) && (live.expensesLoaded !== false || live.expenses.length > 0)) {
         setExpenses(live.expenses);
         storeExpenses(live.expenses);
       }
@@ -334,6 +334,7 @@ export default function App() {
   };
 
   const handleSaveExpense = async (data: Partial<Expense>) => {
+    const previousExpenses = expenses;
     if (data.id) {
       const updated = expenses.map((e) =>
         e.id === data.id ? ({ ...e, ...data } as Expense) : e
@@ -341,8 +342,12 @@ export default function App() {
       updateExpenses(updated);
       try {
         await setDoc(doc(db, 'expenses', data.id), data, { merge: true });
-      } catch {}
-      showToast('Gasto modificado exitosamente.');
+        showToast('Gasto modificado exitosamente.');
+      } catch (err) {
+        console.error('Error actualizando gasto en Firestore:', err);
+        updateExpenses(previousExpenses);
+        showToast('No se pudo guardar el cambio en la nube. Revisa tu conexión.', 'info');
+      }
     } else {
       const newExp: Expense = {
         id: `exp-${Date.now()}`,
@@ -360,19 +365,28 @@ export default function App() {
       updateExpenses(updated);
       try {
         await setDoc(doc(db, 'expenses', newExp.id), newExp);
-      } catch {}
-      showToast(`Salida "${newExp.concept}" registrada en caja.`);
+        showToast(`Salida "${newExp.concept}" registrada en caja.`);
+      } catch (err) {
+        console.error('Error guardando gasto en Firestore:', err);
+        updateExpenses(previousExpenses);
+        showToast('No se pudo guardar el gasto en la nube. Revisa tu conexión.', 'info');
+      }
     }
     setIsExpenseModalOpen(false);
   };
 
   const handleDeleteExpense = async (expenseId: string) => {
+    const previousExpenses = expenses;
     const updated = expenses.filter((e) => e.id !== expenseId);
     updateExpenses(updated);
     try {
       await deleteDoc(doc(db, 'expenses', expenseId));
-    } catch {}
-    showToast('Salida eliminada.', 'info');
+      showToast('Salida eliminada.', 'info');
+    } catch (err) {
+      console.error('Error eliminando gasto en Firestore:', err);
+      updateExpenses(previousExpenses);
+      showToast('No se pudo eliminar el gasto en la nube. Intenta de nuevo.', 'info');
+    }
   };
 
   const handleResetData = async () => {
