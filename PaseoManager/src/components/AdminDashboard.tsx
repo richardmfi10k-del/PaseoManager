@@ -70,47 +70,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onOpenSettings,
   onSelectParticipant,
 }) => {
-  // Estado de gastos con respaldo en memoria local
+  // Local fallback state only used when parent App.tsx does not pass expenses
   const [localExpenses, setLocalExpenses] = useState<Expense[]>(() => {
     try {
       const raw = localStorage.getItem('paseomanager_expenses_v1');
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {}
-    return [
-      {
-        id: 'exp-1',
-        concept: 'Anticipo Reserva Cabaña y Finca (50%)',
-        category: 'Hospedaje / Cabaña',
-        amount: 800000,
-        date: '2026-09-08',
-        paymentMethod: 'Transferencia Bancaria',
-        paidTo: 'Cabañas del Mar Palomino',
-        receiptNumber: 'REC-0912',
-        notes: 'Pago del 50% para congelar tarifa de las 3 noches',
-        createdAt: '2026-09-08T17:00:00Z',
-      },
-      {
-        id: 'exp-2',
-        concept: 'Apartado Transporte Van 15 Pasajeros',
-        category: 'Transporte / Gasolina',
-        amount: 400000,
-        date: '2026-09-10',
-        paymentMethod: 'Nequi',
-        paidTo: 'Transportes Caribe Express',
-        receiptNumber: 'V-4421',
-        notes: 'Anticipo al conductor para asegurar el vehículo ida y vuelta',
-        createdAt: '2026-09-10T12:30:00Z',
-      },
-    ];
+    return [];
   });
 
   const [internalModalOpen, setInternalModalOpen] = useState(false);
   const [internalEditingExpense, setInternalEditingExpense] = useState<Expense | null>(null);
 
-  const activeExpenses = (expenses && expenses.length > 0) ? expenses : localExpenses;
+  // Respect expenses prop even when empty so deleted expenses never reappear
+  const activeExpenses = Array.isArray(expenses) ? expenses : localExpenses;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [expenseSearchTerm, setExpenseSearchTerm] = useState('');
@@ -118,7 +94,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [filterStatus, setFilterStatus] = useState<'all' | 'paid' | 'pending' | 'zero'>('all');
   const [viewMode, setViewMode] = useState<'table' | 'expenses' | 'recent_payments'>('table');
 
-  // Métricas financieras
+  // Overall financial stats
   let totalQuota = 0;
   let totalPaid = 0;
   let fullyPaidCount = 0;
@@ -135,7 +111,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const totalRemaining = Math.max(0, totalQuota - totalPaid);
   const globalPercentage = totalQuota > 0 ? Math.min(100, Math.round((totalPaid / totalQuota) * 100)) : 0;
 
-  // Filtrar viajeros
+  // Filter participants
   const filteredParticipants = participants.filter((p) => {
     const matchesSearch =
       p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -152,7 +128,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return true;
   });
 
-  // Filtrar gastos
+  // Filter expenses
   const filteredExpenses = activeExpenses.filter((e) => {
     const matchesCategory = selectedExpenseCategory === 'all' || e.category === selectedExpenseCategory;
     const matchesSearch =
@@ -164,14 +140,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return matchesCategory && matchesSearch;
   });
 
+  // Expenses sorted desc by date
   const sortedExpenses = [...filteredExpenses].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
+  // Recent payments sorted desc
   const sortedPayments = [...payments].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
   );
 
+  // Handlers for expenses (delegating to props if provided, or handling internally)
   const handleTriggerAddExpense = () => {
     if (onOpenAddExpense) {
       onOpenAddExpense();
@@ -228,12 +207,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setInternalModalOpen(false);
   };
 
-  // Descargar Excel Completo
+  // Complete Excel export
   const handleExportCSV = () => {
     const BOM = '\uFEFF';
     const lines: string[] = [];
 
-    // 1. Resumen
+    // 1. Resumen Ejecutivo
     lines.push(`"INFORME FINANCIERO Y CONTROL DE CAJA - ${settings.title.replace(/"/g, '""')}"`);
     lines.push(`"Fecha de Emisión: ${new Date().toLocaleDateString('es-CO')} ${new Date().toLocaleTimeString('es-CO')}"`);
     lines.push('');
@@ -246,7 +225,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     lines.push(`"Saldo Pendiente por Recaudar de Viajeros","${totalRemaining}","Dinero por cobrar"`);
     lines.push('');
 
-    // 2. Control de Gastos
+    // 2. Control de Gastos y Salidas
     lines.push('"2. REGISTRO DE GASTOS Y SALIDAS DE DINERO (EGRESOS PRIVADOS DEL ORGANIZADOR)"');
     lines.push('"Fecha","Concepto / Detalle","Categoría","Monto Salida","Método de Pago","Pagado a / Proveedor","No. Recibo / Ref","Notas"');
     if (activeExpenses.length === 0) {
@@ -271,7 +250,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
     lines.push('');
 
-    // 3. Viajeros
+    // 3. Participantes
     lines.push('"3. ESTADO DE CUENTA DE VIAJEROS (INGRESOS)"');
     lines.push('"ID","Nombre del Viajero","Teléfono","Documento","Cuota Acordada","Total Abonado","Saldo Pendiente","% Pagado","Estado","Notas"');
     participants.forEach((p) => {
@@ -325,7 +304,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Barra de Acciones */}
+      {/* Admin Action Bar */}
       <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
@@ -349,7 +328,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span>+ Registrar Abono</span>
             </button>
 
-            {/* BOTÓN NUEVO DE GASTOS */}
+            {/* NEW EXPENSE BUTTON */}
             <button
               onClick={handleTriggerAddExpense}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs sm:text-sm shadow-xs transition-colors cursor-pointer"
@@ -369,7 +348,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <button
               onClick={onOpenSettings}
               className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-xs sm:text-sm transition-colors cursor-pointer border border-slate-200"
-              title="Configuración general"
+              title="Configuración del paseo y datos generales"
             >
               <Settings className="w-4 h-4 text-slate-600" />
               <span className="hidden sm:inline">Configuración</span>
@@ -378,7 +357,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <button
               onClick={handleExportCSV}
               className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100/80 text-emerald-800 font-medium text-xs transition-colors cursor-pointer border border-emerald-200"
-              title="Descargar reporte completo en Excel"
+              title="Descargar informe completo en Excel CSV con control de caja y gastos"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
               <span className="hidden md:inline font-semibold">Descargar Excel</span>
@@ -386,9 +365,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
 
-        {/* 4 Tarjetas de Balance */}
+        {/* 4 Financial Highlight Cards */}
         <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
-          {/* Card 1: Total Recaudado */}
+          {/* Card 1: Total Recaudado (Ingresos) */}
           <div className="bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200/80">
             <span className="text-slate-500 font-medium block mb-1">Total Recaudado (Abonos)</span>
             <span className="text-lg sm:text-xl font-bold font-mono text-emerald-700 block">
@@ -399,7 +378,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </span>
           </div>
 
-          {/* Card 2: Total Gastos Realizados */}
+          {/* Card 2: Total Gastos Realizados (Privado) */}
           <div className="bg-amber-50/60 p-3.5 sm:p-4 rounded-2xl border border-amber-200/80">
             <div className="flex items-center justify-between mb-1">
               <span className="text-amber-900 font-medium">Gastos Realizados</span>
@@ -442,8 +421,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </div>
 
-      {/* Pestañas Principales */}
+      {/* Main View Switching (Viajeros vs Gastos vs Historial de Abonos) */}
       <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
+        {/* Navigation Tabs */}
         <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl self-start">
             <button
@@ -473,6 +453,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
           </div>
 
+          {/* Search & Filters depending on viewMode */}
           {viewMode === 'table' && (
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative w-full sm:w-60">
@@ -545,7 +526,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
         </div>
 
-        {/* 1. TABLA DE VIAJEROS */}
+        {/* 1. VIEW MODE: PARTICIPANTS TABLE */}
         {viewMode === 'table' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
@@ -677,9 +658,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* 2. TABLA DE GASTOS Y SALIDAS (PRIVADO ORGANIZADOR) */}
+        {/* 2. VIEW MODE: EXPENSES & OUTFLOWS (PRIVADO ORGANIZADOR) */}
         {viewMode === 'expenses' && (
           <div>
+            {/* Banner explaining privacy */}
             <div className="px-5 py-3.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs text-amber-950">
                 <Receipt className="w-4 h-4 text-amber-700 shrink-0" />
@@ -786,7 +768,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        {/* 3. HISTORIAL DE ABONOS */}
+        {/* 3. VIEW MODE: RECENT PAYMENTS AUDIT TRAIL */}
         {viewMode === 'recent_payments' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
@@ -840,7 +822,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         )}
       </div>
 
-      {/* Ventana Modal de Gasto Interna */}
+      {/* Internal Modal for Self-Sufficient Resilience */}
       <ExpenseModal
         isOpen={internalModalOpen}
         onClose={() => setInternalModalOpen(false)}
